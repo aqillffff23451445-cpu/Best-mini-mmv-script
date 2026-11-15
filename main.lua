@@ -1,7 +1,7 @@
 --приветик бро! Этот код без вирусов и полностью бесплатный! Пользуйся на здоровье<3
 -- ==============================================================================
 -- MMV Admin Panel | Gemini Ai Integration
--- Version 5.24.0 (Torso Aiming + Network MMV User Detector Fix)
+-- Version 5.26.0 (Strict Inventory/Remote Role Hierarchy + Auto 5s Refresh)
 -- ==============================================================================
 
 local getgenv = getgenv or function() return _G end
@@ -386,7 +386,7 @@ for i, name in ipairs(TabNames) do
 	end)
 end
 
--- ====================== РОЛИ И ЦВЕТА ======================
+-- ====================== РОЛИ И ЦВЕТА (РЕМОТ + ИНВЕНТАРЬ) ======================
 local RoleCache = {}
 local LastRoleCheck = 0
 
@@ -399,18 +399,29 @@ end
 
 local function GetRoleColor(player)
 	local roleName = "Innocent"
+
 	pcall(function()
-		if tick() - LastRoleCheck > 0.6 then
+		-- 1. Опрос ремота каждые 2 сек (чтобы знать роли за 10 сек до выдачи оружия)
+		if tick() - LastRoleCheck > 2 then
 			LastRoleCheck = tick()
 			pcall(function()
-				local ok, data = pcall(function() return ReplicatedStorage.Remotes.Gameplay.GetCurrentPlayerData:InvokeServer() end)
-				if ok and type(data) == "table" then RoleCache = data end
+				local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+				local gameplay = remotes and remotes:FindFirstChild("Gameplay")
+				local getData = gameplay and gameplay:FindFirstChild("GetCurrentPlayerData")
+				if getData then
+					local ok, data = pcall(function() return getData:InvokeServer() end)
+					if ok and type(data) == "table" then
+						RoleCache = data
+					end
+				end
 			end)
 		end
 
+		-- 2. Проверка реального инвентаря (если оружие уже выдали — это точнее всего)
 		local hasKnife, hasGun = false, false
-		local char, backpack = player.Character, player:FindFirstChild("Backpack")
-		
+		local char = player.Character
+		local backpack = player:FindFirstChild("Backpack")
+
 		for _, cont in ipairs({char, backpack}) do
 			if cont then
 				for _, item in ipairs(cont:GetChildren()) do
@@ -423,15 +434,24 @@ local function GetRoleColor(player)
 			end
 		end
 
-		if RoleCache[player.Name] then
+		-- 3. Приоритет: сначала оружие в руках/рюкзаке, если его еще нет — смотрим кэш ремота
+		if hasKnife then
+			roleName = "Murder"
+		elseif hasGun then
+			roleName = "Sheriff"
+		elseif RoleCache and RoleCache[player.Name] then
 			local role = tostring(RoleCache[player.Name].Role or RoleCache[player.Name].Team or ""):lower()
-			if role:find("murder") or role:find("killer") then roleName = "Murder"
-			elseif role:find("sheriff") or hasGun then roleName = "Sheriff"
-			else roleName = "Innocent" end
-		else
-			if hasKnife then roleName = "Murder"
-			elseif hasGun then roleName = "Sheriff"
-			else roleName = "Innocent" end
+			if role:find("murder") or role:find("killer") then
+				roleName = "Murder"
+			elseif role:find("sheriff") then
+				roleName = "Sheriff"
+			end
+		end
+
+		-- 4. Если персонаж существует и мертв — сбрасываем на Innocent
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if char and hum and hum.Health <= 0 then
+			roleName = "Innocent"
 		end
 	end)
 
@@ -1269,7 +1289,7 @@ local function ShotMurder()
 	end)
 end
 
--- ====================== СТЕЛС / НЕВИДИМОСТЬ (ИСПРАВЛЕННАЯ) ======================
+-- ====================== СТЕЛС / НЕВИДИМОСТЬ ======================
 local isStealthActive = false
 
 local function ApplyLocalStealth(char, state)
@@ -1478,6 +1498,7 @@ local function CreateActionScreenButton(name, text, defaultPos, actionFunc)
 	return btn
 end
 
+-- Создаем экранные кнопки заранее, чтобы вкладка Combat видела их при построении
 CreateActionScreenButton("StealthBtn", "STEALTH MODE", UDim2.new(1, -175, 0, 378), function()
 	local newState = not isStealthActive
 	ToggleStealth(newState)
@@ -1498,7 +1519,18 @@ CreateActionScreenButton("BombSpamBtn", "BOMB SPAM", UDim2.new(1, -175, 0, 332),
 	SaveConfig()
 end)
 
--- ====================== FLING ======================
+-- ====================== ИНИЦИАЛИЗАЦИЯ ВСЕХ ВКЛАДОК ======================
+pcall(BuildPlayerTab)
+pcall(BuildFlingTab)
+pcall(BuildVisualTab)
+pcall(BuildCombatTab)
+pcall(BuildFunTab)
+pcall(BuildInfoTab)
+
+Players.PlayerAdded:Connect(function() pcall(BuildFlingTab) end)
+Players.PlayerRemoving:Connect(function() pcall(BuildFlingTab) end)
+
+-- ====================== FLING (МАЯТНИК ПРОТИВ СПИД-ГЛИТЧЕРЕЙ) ======================
 local SelectedTargets = {}
 local function StartFling()
 	if Config.Fling.Active then return end
@@ -1507,7 +1539,7 @@ local function StartFling()
 	for _, plr in pairs(SelectedTargets) do
 		if plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
 			targetPlayer = plr
-			break
+            break
 		end
 	end
 	if not targetPlayer then return end
@@ -1544,12 +1576,14 @@ local function StartFling()
 			local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 			if not tRoot or not myRoot then break end
 
-			local angle = tick() * 40
-			local offset = Vector3.new(math.sin(angle) * 1.6, 0.6, math.cos(angle) * 1.6)
-			myRoot.CFrame = CFrame.new(tRoot.Position + offset)
+			local alpha = math.sin(tick() * 35) 
+			local verticalOffset = alpha * 4.5
+			
+			local predictedPos = tRoot.Position + (tRoot.AssemblyLinearVelocity * 0.15)
+			myRoot.CFrame = CFrame.new(predictedPos + Vector3.new(0, verticalOffset, 0))
 
-			myRoot.AssemblyLinearVelocity = Vector3.new(9999, 9999, 9999)
-			myRoot.AssemblyAngularVelocity = Vector3.new(9999, 9999, 9999)
+			myRoot.AssemblyLinearVelocity = Vector3.new(99999, 99999, 99999)
+			myRoot.AssemblyAngularVelocity = Vector3.new(99999, 99999, 99999)
 		end
 
 		Config.Fling.Active = false
@@ -1713,31 +1747,47 @@ local function BuildPlayerTab()
 	tab.CanvasSize = UDim2.new(0, 0, 0, y + 20)
 end
 
+-- ====================== ВКЛАДКА FLING (С СОРТИРОВКОЙ) ======================
 local function BuildFlingTab()
 	local tab = Tabs.Fling
 	for _, c in ipairs(tab:GetChildren()) do c:Destroy() end
 	local y = 12
 
+	local sortedPlayers = {}
 	for _, player in ipairs(Players:GetPlayers()) do
 		if player ~= LocalPlayer then
-			local btn = Instance.new("TextButton")
-			btn.Name = player.Name btn.Size = UDim2.new(1, -20, 0, 34) btn.Position = UDim2.new(0, 10, 0, y)
-			btn.BackgroundColor3 = SelectedTargets[player] and Color3.fromRGB(30, 70, 45) or Color3.fromRGB(52, 52, 52)
-			btn.Text = "  " .. player.Name btn.TextColor3 = Color3.new(1, 1, 1) btn.TextSize = 15
-			btn.Font = Enum.Font.GothamBold btn.TextXAlignment = Enum.TextXAlignment.Left btn.ZIndex = 4 btn.Parent = tab
-			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-
-			local sel = Instance.new("TextLabel")
-			sel.Size = UDim2.new(0, 90, 1, 0) sel.Position = UDim2.new(1, -95, 0, 0) sel.BackgroundTransparency = 1
-			sel.Text = SelectedTargets[player] and "SELECT" or "" sel.TextColor3 = Color3.fromRGB(0, 255, 120)
-			sel.TextSize = 14 sel.Font = Enum.Font.GothamBold sel.TextXAlignment = Enum.TextXAlignment.Right sel.ZIndex = 5 sel.Parent = btn
-
-			btn.MouseButton1Click:Connect(function()
-				if SelectedTargets[player] then SelectedTargets = {} else SelectedTargets = {[player] = player} end
-				BuildFlingTab()
-			end)
-			y = y + 40
+			local roleName, roleColor = GetRoleColor(player)
+			local weight = 3
+			if roleName == "Murder" then weight = 1
+			elseif roleName == "Sheriff" then weight = 2 end
+			table.insert(sortedPlayers, {player = player, role = roleName, color = roleColor, weight = weight})
 		end
+	end
+
+	table.sort(sortedPlayers, function(a, b)
+		return a.weight < b.weight
+	end)
+
+	for _, data in ipairs(sortedPlayers) do
+		local player = data.player
+		local btn = Instance.new("TextButton")
+		btn.Name = player.Name btn.Size = UDim2.new(1, -20, 0, 34) btn.Position = UDim2.new(0, 10, 0, y)
+		btn.BackgroundColor3 = SelectedTargets[player] and Color3.fromRGB(30, 70, 45) or Color3.fromRGB(52, 52, 52)
+		btn.Text = "  " .. player.Name .. " [" .. data.role .. "]" 
+		btn.TextColor3 = data.color 
+		btn.TextSize = 14 btn.Font = Enum.Font.GothamBold btn.TextXAlignment = Enum.TextXAlignment.Left btn.ZIndex = 4 btn.Parent = tab
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+		local sel = Instance.new("TextLabel")
+		sel.Size = UDim2.new(0, 90, 1, 0) sel.Position = UDim2.new(1, -95, 0, 0) sel.BackgroundTransparency = 1
+		sel.Text = SelectedTargets[player] and "SELECT" or "" sel.TextColor3 = Color3.fromRGB(0, 255, 120)
+		sel.TextSize = 14 sel.Font = Enum.Font.GothamBold sel.TextXAlignment = Enum.TextXAlignment.Right sel.ZIndex = 5 sel.Parent = btn
+
+		btn.MouseButton1Click:Connect(function()
+			if SelectedTargets[player] then SelectedTargets = {} else SelectedTargets = {[player] = player} end
+			BuildFlingTab()
+		end)
+		y = y + 40
 	end
 
 	local startBtn = Instance.new("TextButton")
@@ -2000,7 +2050,6 @@ local function BuildFunTab()
 
 	section("---Fun Features")
 
-	-- 1. Кнопка Best Sticker (Спрей)
 	local stickerBtn = Instance.new("TextButton")
 	stickerBtn.Size = UDim2.new(1, -20, 0, 36)
 	stickerBtn.Position = UDim2.new(0, 10, 0, y)
@@ -2062,7 +2111,6 @@ local function BuildFunTab()
 	end)
 	y = y + 44
 
-	-- 2. Переключатель Murder Bomb Troll
 	Config.Fun = Config.Fun or {}
 	Config.Fun.BombTrollActive = false
 
@@ -2107,7 +2155,7 @@ local function BuildInfoTab()
 	for _, c in ipairs(tab:GetChildren()) do c:Destroy() end
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -30, 1, -30) lbl.Position = UDim2.new(0, 15, 0, 15) lbl.BackgroundTransparency = 1
-	lbl.Text = "Mmv Script Hub\nPowered by Gemini Ai & ChatGPT\n\nVersion: 5.24.0\n\n- Fixed Aimbot/Shooting for Headless Avatars (Targeting Torso)\n- Implemented Network MMV_Identifier Detector\n- Fast Sheriff Gun Pickup Color Update\n- Added Fun Tab, Best Sticker & Murder Bomb Troll\n- Full Mobile Support"
+	lbl.Text = "Mmv Script Hub\nPowered by Gemini Ai & ChatGPT\n\nVersion: 5.26.0\n\n- Strict Role Hierarchy (Inventory overrides Remote to prevent double Sheriffs)\n- Auto-refresh Fling Tab & Roles every 5 seconds\n- Fling Pendulum Fix against Speed Glitch\n- Safe Return for Murder Bomb Troll"
 	lbl.TextColor3 = Color3.fromRGB(190, 190, 190) lbl.TextSize = 15 lbl.Font = Enum.Font.GothamBold lbl.TextXAlignment = Enum.TextXAlignment.Left lbl.TextYAlignment = Enum.TextYAlignment.Top lbl.ZIndex = 4 lbl.Parent = tab
 end
 
@@ -2121,9 +2169,24 @@ BuildInfoTab()
 Players.PlayerAdded:Connect(BuildFlingTab)
 Players.PlayerRemoving:Connect(BuildFlingTab)
 
+-- Автообновление вкладки Fling каждые 5 секунд, если она открыта
+task.spawn(function()
+	while getgenv().MMV_AdminPanel_Session == currentSession and getgenv().MMV_AdminPanel_Running do
+		task.wait(5)
+		pcall(function()
+			if CurrentTab == "Fling" and menuVisible then
+				BuildFlingTab()
+			end
+		end)
+	end
+end)
+
 -- ====================== УМНЫЙ ГЛАВНЫЙ ЦИКЛ ======================
+local originalBombTrollPos = nil
+
 RunService.RenderStepped:Connect(function()
 	if getgenv().MMV_AdminPanel_Session ~= currentSession or not getgenv().MMV_AdminPanel_Running then return end
+	
 	if Config.Fun and Config.Fun.BombTrollActive then
 		pcall(function()
 			local char = LocalPlayer.Character
@@ -2131,6 +2194,10 @@ RunService.RenderStepped:Connect(function()
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			
 			if hrp and hum then
+				if not originalBombTrollPos then
+					originalBombTrollPos = hrp.CFrame
+				end
+
 				local targetHRP = nil
 				for _, player in ipairs(Players:GetPlayers()) do
 					if player ~= LocalPlayer and player.Character then
@@ -2154,6 +2221,23 @@ RunService.RenderStepped:Connect(function()
 				else
 					hum.PlatformStand = false
 				end
+			end
+		end)
+	else
+		pcall(function()
+			local char = LocalPlayer.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			
+			if hum and hum.PlatformStand then
+				hum.PlatformStand = false
+			end
+			
+			if originalBombTrollPos and hrp then
+				hrp.CFrame = originalBombTrollPos
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				hrp.AssemblyAngularVelocity = Vector3.zero
+				originalBombTrollPos = nil
 			end
 		end)
 	end
@@ -2195,12 +2279,6 @@ task.spawn(function()
 							end
 						end
 					end
-				else
-					local char = LocalPlayer.Character
-					local hum = char and char:FindFirstChildOfClass("Humanoid")
-					if hum and hum.PlatformStand then
-						hum.PlatformStand = false
-					end
 				end
 			end)
 
@@ -2226,4 +2304,4 @@ task.spawn(function()
 	ClearAllESP()
 end)
 
-print("[MMV Admin Panel] v5.24.0 успешно загружена!")
+print("[MMV Admin Panel] v5.26.0 успешно загружена!")
