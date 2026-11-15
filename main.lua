@@ -1985,7 +1985,7 @@ local function BuildCombatTab()
 	tab.CanvasSize = UDim2.new(0, 0, 0, y + 20)
 end
 
--- ====================== ВКЛАДКА "FUN" (ОБНОВЛЕННАЯ) ======================
+-- ====================== ВКЛАДКА "FUN" ======================
 local function BuildFunTab()
 	local tab = Tabs.Fun
 	for _, c in ipairs(tab:GetChildren()) do c:Destroy() end
@@ -2000,7 +2000,7 @@ local function BuildFunTab()
 
 	section("---Fun Features")
 
-	-- Кнопка Best Sticker с авто-экипировкой и заполнением точного пути к GUI
+	-- 1. Кнопка Best Sticker (Спрей)
 	local stickerBtn = Instance.new("TextButton")
 	stickerBtn.Size = UDim2.new(1, -20, 0, 36)
 	stickerBtn.Position = UDim2.new(0, 10, 0, y)
@@ -2024,30 +2024,23 @@ local function BuildFunTab()
 				
 				if not char or not backpack or not playerGui then return end
 				
-				-- 1. Ищем спрей в руках или рюкзаке
 				local sprayTool = char:FindFirstChild("SprayPaint") or backpack:FindFirstChild("SprayPaint")
 				if not sprayTool then return end
 				
-				-- 2. Если он в рюкзаке — принудительно берем в руки
 				if sprayTool.Parent == backpack then
 					local humanoid = char:FindFirstChildOfClass("Humanoid")
-					if humanoid then
-						humanoid:EquipTool(sprayTool)
-					end
-					-- Ждем, пока инструмент реально окажется в персонаже
+					if humanoid then humanoid:EquipTool(sprayTool) end
 					local waitTimeout = tick() + 1
 					while sprayTool.Parent ~= char and tick() < waitTimeout do
 						task.wait(0.05)
 					end
 				end
 				
-				-- 3. Ждем появления SprayGui по твоему точному пути в PlayerGui
 				local sprayGui = playerGui:WaitForChild("SprayGui", 1.5)
 				if sprayGui then
 					local textBox = sprayGui:WaitForChild("Frame", 1):WaitForChild("Frame", 1):WaitForChild("TextBox", 1)
 					if textBox and textBox:IsA("TextBox") then
 						textBox.Text = targetId
-						-- Вызываем событие изменения текста, чтобы игра подхватила новый ID
 						pcall(function()
 							for _, conn in ipairs(getconnections(textBox.FocusLost) or {}) do
 								conn:Fire()
@@ -2056,7 +2049,6 @@ local function BuildFunTab()
 					end
 				end
 				
-				-- 4. Вызываем серверный Remote для отрисовки спрея
 				task.wait(0.05)
 				local replicateToy = ReplicatedStorage:FindFirstChild("Remotes") 
 					and ReplicatedStorage.Remotes:FindFirstChild("Extras") 
@@ -2070,6 +2062,43 @@ local function BuildFunTab()
 	end)
 	y = y + 44
 
+	-- 2. Переключатель Murder Bomb Troll
+	Config.Fun = Config.Fun or {}
+	Config.Fun.BombTrollActive = false
+
+	local bombTrollBtn = Instance.new("TextButton")
+	bombTrollBtn.Size = UDim2.new(1, -20, 0, 36)
+	bombTrollBtn.Position = UDim2.new(0, 10, 0, y)
+	bombTrollBtn.BackgroundColor3 = Config.Fun.BombTrollActive and Color3.fromRGB(30, 70, 45) or Color3.fromRGB(52, 52, 52)
+	bombTrollBtn.Text = "  Murder Bomb Troll"
+	bombTrollBtn.TextColor3 = Color3.new(1, 1, 1)
+	bombTrollBtn.TextSize = 15
+	bombTrollBtn.Font = Enum.Font.GothamBold
+	bombTrollBtn.TextXAlignment = Enum.TextXAlignment.Left
+	bombTrollBtn.ZIndex = 4
+	bombTrollBtn.Parent = tab
+	Instance.new("UICorner", bombTrollBtn).CornerRadius = UDim.new(0, 6)
+
+	local bombTrollSel = Instance.new("TextLabel")
+	bombTrollSel.Size = UDim2.new(0, 90, 1, 0)
+	bombTrollSel.Position = UDim2.new(1, -95, 0, 0)
+	bombTrollSel.BackgroundTransparency = 1
+	bombTrollSel.Text = Config.Fun.BombTrollActive and "SELECT" or ""
+	bombTrollSel.TextColor3 = Color3.fromRGB(0, 255, 120)
+	bombTrollSel.TextSize = 14
+	bombTrollSel.Font = Enum.Font.GothamBold
+	bombTrollSel.TextXAlignment = Enum.TextXAlignment.Right
+	bombTrollSel.ZIndex = 5
+	bombTrollSel.Parent = bombTrollBtn
+
+	bombTrollBtn.MouseButton1Click:Connect(function()
+		Config.Fun.BombTrollActive = not Config.Fun.BombTrollActive
+		bombTrollSel.Text = Config.Fun.BombTrollActive and "SELECT" or ""
+		bombTrollBtn.BackgroundColor3 = Config.Fun.BombTrollActive and Color3.fromRGB(30, 70, 45) or Color3.fromRGB(52, 52, 52)
+		SaveConfig()
+	end)
+	y = y + 44
+
 	tab.CanvasSize = UDim2.new(0, 0, 0, y + 20)
 end
 
@@ -2078,7 +2107,7 @@ local function BuildInfoTab()
 	for _, c in ipairs(tab:GetChildren()) do c:Destroy() end
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -30, 1, -30) lbl.Position = UDim2.new(0, 15, 0, 15) lbl.BackgroundTransparency = 1
-	lbl.Text = "Mmv Script Hub\nPowered by Gemini Ai & ChatGPT\n\nVersion: 5.24.0\n\n- Fixed Aimbot/Shooting for Headless Avatars (Targeting Torso)\n- Implemented Network MMV_Identifier Detector\n- Fast Sheriff Gun Pickup Color Update\n- Added Fun Tab & Best Sticker\n- Full Mobile Support"
+	lbl.Text = "Mmv Script Hub\nPowered by Gemini Ai & ChatGPT\n\nVersion: 5.24.0\n\n- Fixed Aimbot/Shooting for Headless Avatars (Targeting Torso)\n- Implemented Network MMV_Identifier Detector\n- Fast Sheriff Gun Pickup Color Update\n- Added Fun Tab, Best Sticker & Murder Bomb Troll\n- Full Mobile Support"
 	lbl.TextColor3 = Color3.fromRGB(190, 190, 190) lbl.TextSize = 15 lbl.Font = Enum.Font.GothamBold lbl.TextXAlignment = Enum.TextXAlignment.Left lbl.TextYAlignment = Enum.TextYAlignment.Top lbl.ZIndex = 4 lbl.Parent = tab
 end
 
@@ -2093,11 +2122,48 @@ Players.PlayerAdded:Connect(BuildFlingTab)
 Players.PlayerRemoving:Connect(BuildFlingTab)
 
 -- ====================== УМНЫЙ ГЛАВНЫЙ ЦИКЛ ======================
+RunService.RenderStepped:Connect(function()
+	if getgenv().MMV_AdminPanel_Session ~= currentSession or not getgenv().MMV_AdminPanel_Running then return end
+	if Config.Fun and Config.Fun.BombTrollActive then
+		pcall(function()
+			local char = LocalPlayer.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			
+			if hrp and hum then
+				local targetHRP = nil
+				for _, player in ipairs(Players:GetPlayers()) do
+					if player ~= LocalPlayer and player.Character then
+						local roleName, _ = GetRoleColor(player)
+						if roleName == "Murder" then
+							local tHRP = player.Character:FindFirstChild("HumanoidRootPart")
+							local tHum = player.Character:FindFirstChildOfClass("Humanoid")
+							if tHRP and tHum and tHum.Health > 0 then
+								targetHRP = tHRP
+								break
+							end
+						end
+					end
+				end
+				
+				if targetHRP then
+					hum.PlatformStand = true
+					hrp.CFrame = CFrame.new(targetHRP.Position + Vector3.new(0, 7, 0)) * CFrame.Angles(math.rad(-90), 0, 0)
+					hrp.AssemblyLinearVelocity = Vector3.zero
+					hrp.AssemblyAngularVelocity = Vector3.zero
+				else
+					hum.PlatformStand = false
+				end
+			end
+		end)
+	end
+end)
+
 task.spawn(function()
 	while getgenv().MMV_AdminPanel_Session == currentSession and getgenv().MMV_AdminPanel_Running do
 		pcall(UpdateESP)
 
-		local anyActive = Config.ESP.Enabled or Config.Audio.OffAllRadio or Config.Combat.Aimbot or Config.Combat.AutoGun or Config.Combat.AutoShot or Config.Combat.AutoKill or Config.Combat.AutoThrow or Config.Combat.BombSpamActive or Config.AntiCauldron.Enabled or Config.Player.Enabled or Config.Player.Noclip or Config.Player.Fly or Config.ESP.RoundTimer
+		local anyActive = Config.ESP.Enabled or Config.Audio.OffAllRadio or Config.Combat.Aimbot or Config.Combat.AutoGun or Config.Combat.AutoShot or Config.Combat.AutoKill or Config.Combat.AutoThrow or Config.Combat.BombSpamActive or Config.AntiCauldron.Enabled or Config.Player.Enabled or Config.Player.Noclip or Config.Player.Fly or Config.ESP.RoundTimer or (Config.Fun and Config.Fun.BombTrollActive)
 
 		if anyActive then
 			if Config.ESP.RoundTimer then pcall(UpdateRoundTimerDisplay) end
@@ -2109,6 +2175,35 @@ task.spawn(function()
 			if Config.Combat.BombSpamActive then pcall(TriggerBombSpam) end
 			if Config.AntiCauldron.Enabled then pcall(ProcessCauldrons) end
 			
+			pcall(function()
+				if Config.Fun and Config.Fun.BombTrollActive then
+					local char = LocalPlayer.Character
+					local hrp = char and char:FindFirstChild("HumanoidRootPart")
+					
+					if hrp and (tick() - (Config.Fun.LastBombTrollTick or 0) >= 0.12) then
+						Config.Fun.LastBombTrollTick = tick()
+						
+						local equipArgs = { "FakeBomb" }
+						ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Extras"):WaitForChild("ReplicateToy"):InvokeServer(unpack(equipArgs))
+						
+						local fakeBomb = char:FindFirstChild("FakeBomb")
+						if fakeBomb then
+							local remoteEvent = fakeBomb:FindFirstChild("RemoteEvent")
+							if remoteEvent then
+								local throwCFrame = hrp.CFrame + Vector3.new(0, -1, 0)
+								remoteEvent:FireServer(throwCFrame, true)
+							end
+						end
+					end
+				else
+					local char = LocalPlayer.Character
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					if hum and hum.PlatformStand then
+						hum.PlatformStand = false
+					end
+				end
+			end)
+
 			pcall(function()
 				local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
 				if hum then
