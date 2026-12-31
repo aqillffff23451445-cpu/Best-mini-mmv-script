@@ -1631,7 +1631,7 @@ local function ThrowKnifeAtNearest()
 end
 
 local function SpamPlaceTrap()
-	if tick() - Config.Timers.LastTrapPlaced < 0.8 then return end
+	if tick() - Config.Timers.LastTrapPlaced < 0.2 then return end
 	Config.Timers.LastTrapPlaced = tick()
 	pcall(function()
 		local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
