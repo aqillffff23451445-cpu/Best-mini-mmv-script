@@ -1155,6 +1155,26 @@ Players.PlayerAdded:Connect(function(p)
 end)
 Players.PlayerRemoving:Connect(RemovePlayerESP)
 
+local ESP_CALIB = {
+	BoxX = 55,
+	BoxY = -65,
+	BoxW = 1.0,
+	BoxH = 1.15,
+	TopY = -0.1,
+	BotY = -3.1,
+	LineStartX = 0.55,
+	LineStartY = 0.9,
+	LineEndX = 55,
+	LineEndY = -45,
+}
+
+local function WorldToScreen(worldPos)
+	if not Camera then Camera = workspace.CurrentCamera end
+	if not Camera then return Vector2.zero, false, 0 end
+	local viewportPos, onScreen = Camera:WorldToViewportPoint(worldPos)
+	return Vector2.new(viewportPos.X, viewportPos.Y), onScreen and viewportPos.Z > 0.05, viewportPos.Z
+end
+
 if HasDrawing then
 	pcall(function()
 		RunService.RenderStepped:Connect(function(deltaTime)
